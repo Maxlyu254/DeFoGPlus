@@ -237,6 +237,7 @@ def plot_curves(output_dir, epochs, curves):
             ax.set_xticks(selected)
         else:
             ax.set_xscale("symlog", linthresh=25)
+            ax.set_xlim(0, selected[-1] * 1.1)
             ax.set_xticks([0, 10, 25, 50, 100, 200, 400, 1000],
                           ["0", "10", "25", "50", "100", "200", "400", "1000"])
             ax.set_xlabel("Training epoch (log scale after epoch 25)")
