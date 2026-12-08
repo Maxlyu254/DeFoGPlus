@@ -21,6 +21,8 @@ Use Python 3.9 or newer with Matplotlib 3.7 or newer. Both input arguments
 also accept individual run directories or their metric files. The statistics
 input uses each run's final summary and the corresponding
 `samples/final-epoch1000-*/composition-metrics.json` files.
+On Campus Cluster, the interpreter used for these figures is
+`/scratch/xinyan14/motiflow-tools/qm9-results-plotting/bin/python`.
 
 The three curves average seeds 0, 1, and 2 at each evaluated checkpoint.
 They use matched 2,000-attempt pools because deduplication makes novelty and
@@ -39,3 +41,9 @@ If composition files are missing, `--allow-incomplete-reweighting` still
 produces the curves and raw final metrics from all three seeds. It uses only
 complete matched seeds for the reweighted column and reports their count.
 An empty reweighted value indicates zero complete matched seeds.
+
+The checked-in December 8, 2026 outputs used that flag. The cluster still
+had every curve and final summary, but its scratch and home backups lacked
+the final composition files for B0 seeds 0–2, B1 seed 0, M0 seeds 0–1, and
+M1 seed 0. The final atom-change and raw novelty columns use all three
+seeds, and the reweighted column is empty.
