@@ -1,5 +1,5 @@
-configuration,final_atom_change_percent,final_novelty_percent,reweighted_final_novelty_percent,shared_composition_coverage_percent,reweighted_seeds
-B0,29.267,32.094,,,0
-B1,29.245,32.156,,,0
-M0,44.670,33.337,,,0
-M1,44.514,33.744,,,0
+configuration,final_atom_change_percent,final_novelty_percent,reweighted_final_novelty_percent,shared_composition_coverage_percent,training_seeds,reweighted_seeds
+B0,29.212,31.656,31.507,96.153,0,0
+B1,29.144,32.085,31.946,96.098,0,0
+M0,45.006,33.135,32.825,96.703,0,0
+M1,44.968,33.814,33.440,96.534,0,0
