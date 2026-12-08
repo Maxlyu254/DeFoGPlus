@@ -216,7 +216,7 @@ def plot_curves(output_dir, epochs, curves):
     for metric, title, ylabel, name in specs:
         early = name == "qm9_early_validity"
         selected = early_epochs if early else epochs
-        fig, ax = plt.subplots(figsize=(4.5, 2.625), layout="constrained")
+        fig, ax = plt.subplots(figsize=(6.3, 3.675), layout="constrained")
         for model in CONFIGURATIONS:
             values = []
             for epoch in selected:
@@ -227,7 +227,7 @@ def plot_curves(output_dir, epochs, curves):
             ax.plot(selected, values, label=model, color=COLORS[model], linewidth=2,
                     linestyle="-" if control else "--", marker="o" if control else "s",
                     markersize=4, markeredgecolor="white", markeredgewidth=0.45)
-        fig.suptitle(title, fontsize=13, fontweight="semibold")
+        fig.suptitle(title, fontsize=13, fontweight="normal")
         ax.set_xlabel("Training epoch")
         ax.set_ylabel(ylabel)
         ax.yaxis.set_major_formatter(PercentFormatter(100))
