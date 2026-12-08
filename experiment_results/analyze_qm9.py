@@ -11,6 +11,7 @@ from statistics import mean
 
 CONFIGURATIONS = ("B0", "B1", "A0", "A1", "M0", "M1")
 TABLE_MODELS = ("B0", "B1", "M0", "M1")
+FINAL_METRICS = ("validity", "uniqueness", "novelty", "vun")
 SEEDS = (0, 1, 2)
 REPEATS = (0, 1, 2)
 FINAL_EPOCH = 1000
@@ -65,7 +66,7 @@ def load_curves(curve_paths):
             prefix = "comparison_" if row["attempts"] > 2000 else ""
             if row.get(prefix + "attempts") != 2000:
                 raise ValueError(f"{path}: epoch {epoch} lacks a 2,000-attempt pool")
-            points[epoch] = {metric: row[prefix + metric] for metric in ("vun", "validity", "novelty")}
+            points[epoch] = {metric: row[prefix + metric] for metric in ("validity", "novelty")}
         curves[key] = points
     epochs = sorted(curves[CONFIGURATIONS[0], SEEDS[0]])
     if not {1, 50, FINAL_EPOCH}.issubset(epochs) or any(
@@ -75,10 +76,9 @@ def load_curves(curve_paths):
     return epochs, curves
 
 
-def load_final_pools(paths, curve_paths, seeds, composition_backup):
-    pools = {}
-    missing = []
-    for (model, seed), path in index_inputs(paths, "summary.json", TABLE_MODELS, seeds).items():
+def load_final_repeats(summary_paths):
+    final_repeats = {}
+    for (model, seed), path in summary_paths.items():
         summary = json.loads(path.read_text())
         if (
             summary["status"] != "completed" or summary["completed_epochs"] != FINAL_EPOCH
@@ -90,9 +90,22 @@ def load_final_pools(paths, curve_paths, seeds, composition_backup):
         if final["completed_epoch"] != FINAL_EPOCH or sorted(row["repeat"] for row in repeats) != list(REPEATS):
             raise ValueError(f"{path}: expected three final evaluation pools")
         for row in repeats:
-            repeat = row["repeat"]
-            if row["attempts"] != 10000 or row["sampling_seed"] != 21000 + repeat:
+            if (row["attempts"] != 10000 or row["completed_epoch"] != FINAL_EPOCH
+                    or row["sampling_seed"] != 21000 + row["repeat"]):
                 raise ValueError(f"{path}: unexpected final sampling protocol")
+        final_repeats[model, seed] = repeats
+    return final_repeats
+
+
+def load_final_pools(summary_paths, final_repeats, curve_paths, seeds, composition_backup):
+    pools = {}
+    missing = []
+    for (model, seed), repeats in final_repeats.items():
+        if model not in TABLE_MODELS or seed not in seeds:
+            continue
+        path = summary_paths[model, seed]
+        for row in repeats:
+            repeat = row["repeat"]
             tag = f"final-epoch{FINAL_EPOCH:04d}-rep{repeat}-{row['attempt']}"
             composition_path = Path("samples") / tag / "composition-metrics.json"
             # Summaries can also be supplied from a backup of the active run.
@@ -175,6 +188,18 @@ def write_table(path, rows, seeds, reweighted_seeds):
             ])
 
 
+def write_final_metrics(path, final_repeats):
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["configuration", *(f"final_{metric}_percent" for metric in FINAL_METRICS)])
+        for model in CONFIGURATIONS:
+            values = [
+                mean(mean(row[metric] for row in final_repeats[model, seed]) for seed in SEEDS)
+                for metric in FINAL_METRICS
+            ]
+            writer.writerow([model, *(f"{100 * value:.3f}" for value in values)])
+
+
 def plot_curves(output_dir, epochs, curves):
     import matplotlib
 
@@ -182,12 +207,15 @@ def plot_curves(output_dir, epochs, curves):
     import matplotlib.pyplot as plt
     from matplotlib.ticker import PercentFormatter
 
+    early_epochs = [epoch for epoch in epochs if 1 <= epoch <= 50]
     specs = [
-        ("vun", "VUN across training", "Distinct valid novel / attempts", epochs),
-        ("validity", "Early validity", "Valid / attempts", [epoch for epoch in epochs if 1 <= epoch <= 50]),
-        ("novelty", "Novelty across training", "Novel / distinct valid", epochs),
+        ("validity", "Validity across training", "Valid / attempts", "validity.png"),
+        ("validity", "Early validity", "Valid / attempts", "early_validity.png"),
+        ("novelty", "Novelty across training", "Novel / distinct valid", "novelty.png"),
     ]
-    for metric, title, ylabel, selected in specs:
+    for metric, title, ylabel, filename in specs:
+        early = filename == "early_validity.png"
+        selected = early_epochs if early else epochs
         fig, ax = plt.subplots(figsize=(9, 5.25), layout="constrained")
         for model in CONFIGURATIONS:
             values = []
@@ -199,15 +227,14 @@ def plot_curves(output_dir, epochs, curves):
             ax.plot(selected, values, label=model, color=COLORS[model], linewidth=2,
                     linestyle="-" if control else "--", marker="o" if control else "s",
                     markersize=4, markeredgecolor="white", markeredgewidth=0.45)
-        ax.set_title(title, loc="left", fontsize=17, fontweight="bold", pad=24)
-        ax.text(0, 1.019, "Mean of 3 training seeds • Matched pools of 2,000 attempts",
-                transform=ax.transAxes, color="#4A5563", fontsize=9, va="bottom")
+        fig.suptitle(title, fontsize=13, fontweight="semibold")
         ax.set_ylabel(ylabel)
         ax.yaxis.set_major_formatter(PercentFormatter(100))
         if metric == "validity":
+            ax.set_ylim(0, 100)
+        if early:
             ax.set_xlabel("Training epoch")
             ax.set_xticks(selected)
-            ax.set_ylim(top=100)
         else:
             ax.set_xscale("symlog", linthresh=25)
             ax.set_xticks([0, 10, 25, 50, 100, 200, 400, 1000],
@@ -216,8 +243,7 @@ def plot_curves(output_dir, epochs, curves):
         ax.grid(axis="y", color="#DEE4EB", linewidth=0.8)
         ax.set_axisbelow(True)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(ncol=6, loc="best", framealpha=0.95, fontsize=9)
-        filename = "early_validity.png" if metric == "validity" else f"{metric}.png"
+        ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False, fontsize=9)
         fig.savefig(output_dir / filename, dpi=210)
         plt.close(fig)
 
@@ -231,7 +257,7 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
     parser.add_argument("--min-unique-per-composition", type=int, default=10)
     parser.add_argument("--table-seeds", type=int, nargs="+", choices=SEEDS, default=[0],
-                        help="Training seeds for the table only (default: 0)")
+                        help="Training seeds for the atom change and reweighting table (default: 0)")
     parser.add_argument("--composition-backup", type=Path,
                         help="Optional backup root with RUN/samples/FINAL_POOL/composition-metrics.json")
     parser.add_argument("--allow-incomplete-reweighting", action="store_true",
@@ -243,7 +269,11 @@ def main():
     try:
         curve_paths = index_inputs(args.curves, "curve.jsonl", CONFIGURATIONS)
         epochs, curves = load_curves(curve_paths)
-        pools, missing = load_final_pools(args.statistics, curve_paths, seeds, args.composition_backup)
+        summary_paths = index_inputs(args.statistics, "summary.json", CONFIGURATIONS)
+        final_repeats = load_final_repeats(summary_paths)
+        pools, missing = load_final_pools(
+            summary_paths, final_repeats, curve_paths, seeds, args.composition_backup,
+        )
         if missing:
             details = ", ".join(sorted({path.parents[2].name for path in missing}))
             message = f"{len(missing)} final composition files missing for {details}"
@@ -256,6 +286,7 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     plot_curves(args.output_dir, epochs, curves)
     write_table(args.output_dir / "final_atom_change_and_novelty.csv", rows, seeds, eligible_seeds)
+    write_final_metrics(args.output_dir / "final_metrics.csv", final_repeats)
 
 
 if __name__ == "__main__":

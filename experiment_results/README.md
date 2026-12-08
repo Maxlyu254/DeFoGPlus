@@ -26,13 +26,17 @@ input uses each run's final summary and the corresponding
 On Campus Cluster, the interpreter used for these figures is
 `/scratch/xinyan14/motiflow-tools/qm9-results-plotting/bin/python`.
 
-The three curves average seeds 0, 1, and 2 at each evaluated checkpoint.
-They use matched 2,000-attempt pools because deduplication makes novelty and
-VUN sensitive to pool size. The early validity figure shows the available
-checkpoints from epochs 1 to 50.
+The validity and novelty curves cover training through epoch 1,000. The
+early validity figure shows the available checkpoints from epochs 1 to 50.
+All three figures average seeds 0, 1, and 2 at each checkpoint, using matched
+2,000-attempt pools since deduplication makes novelty sensitive to pool size.
 
-The final table averages three fresh 10,000-attempt pools from seed 0 for
-all three metrics. It uses the final summaries from the original batch-1
+`final_metrics.csv` reports validity, uniqueness, novelty, and VUN at epoch
+1,000 for all six configurations. It averages the three fresh 10,000-attempt
+pools within each training seed, then averages the three seed means.
+
+`final_atom_change_and_novelty.csv` averages three fresh 10,000-attempt pools
+from seed 0 for all three metrics. It uses the final summaries from the original batch-1
 cluster directory. The original seed-0 composition files were recovered
 from the existing local backup into the cluster scratch directory above.
 The script checks each composition file's attempt, valid, distinct, and
@@ -47,5 +51,5 @@ metrics and coverage are percentages.
 
 For other seed selections, use `--table-seeds`. If composition files are
 missing, `--allow-incomplete-reweighting` uses only complete matched seeds
-for the reweighted column and lists them in the table. The curves always
-use all three seeds.
+for the reweighted column and lists them in the table. The curves and
+`final_metrics.csv` always use all three seeds.
