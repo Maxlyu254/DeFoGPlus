@@ -21,7 +21,8 @@ COLORS = {
 }
 
 
-def index_inputs(paths, filename, configurations):
+def index_inputs(paths, filename, configurations, seeds=SEEDS):
+    expected = {(model, seed) for model in configurations for seed in seeds}
     indexed = {}
     for path in paths:
         if path.is_file() and path.name == filename:
@@ -36,13 +37,15 @@ def index_inputs(paths, filename, configurations):
             raise ValueError(f"{path}: no {filename} found")
         for file in files:
             model, _, seed_text = file.parents[1].name.partition("-seed")
-            if model not in configurations or seed_text not in ("0", "1", "2"):
+            if seed_text not in ("0", "1", "2"):
                 continue
             key = (model, int(seed_text))
+            if key not in expected:
+                continue
             if key in indexed:
                 raise ValueError(f"Duplicate {filename} for {file.parents[1].name}")
             indexed[key] = file
-    missing = sorted(set((model, seed) for model in configurations for seed in SEEDS) - indexed.keys())
+    missing = sorted(expected - indexed.keys())
     if missing:
         raise ValueError(f"Missing {filename} for {missing}")
     return indexed
@@ -72,10 +75,10 @@ def load_curves(curve_paths):
     return epochs, curves
 
 
-def load_final_pools(paths, curve_paths):
+def load_final_pools(paths, curve_paths, seeds, composition_backup):
     pools = {}
     missing = []
-    for (model, seed), path in index_inputs(paths, "summary.json", TABLE_MODELS).items():
+    for (model, seed), path in index_inputs(paths, "summary.json", TABLE_MODELS, seeds).items():
         summary = json.loads(path.read_text())
         if (
             summary["status"] != "completed" or summary["completed_epochs"] != FINAL_EPOCH
@@ -96,6 +99,8 @@ def load_final_pools(paths, curve_paths):
             file = path.parents[1] / composition_path
             if not file.is_file():
                 file = curve_paths[model, seed].parents[1] / composition_path
+            if composition_backup is not None and not file.is_file():
+                file = composition_backup / f"{model}-seed{seed}" / composition_path
             if not file.is_file():
                 missing.append(file)
                 pools[model, seed, repeat] = row, None
@@ -111,9 +116,9 @@ def load_final_pools(paths, curve_paths):
     return pools, missing
 
 
-def final_table(pools, min_unique):
+def final_table(pools, min_unique, seeds):
     eligible_seeds = [
-        seed for seed in SEEDS
+        seed for seed in seeds
         if all(pools[model, seed, repeat][1] is not None for model in TABLE_MODELS for repeat in REPEATS)
     ]
     adjusted = {model: [] for model in TABLE_MODELS}
@@ -144,26 +149,30 @@ def final_table(pools, min_unique):
 
     results = []
     for model in TABLE_MODELS:
-        raw = [pools[model, seed, repeat][0] for seed in SEEDS for repeat in REPEATS]
+        raw = [pools[model, seed, repeat][0] for seed in seeds for repeat in REPEATS]
         atom_change = mean(row["atom_change_fraction"] for row in raw)
         novelty = mean(row["novel_count"] / row["unique_count"] for row in raw)
         # Every included seed contributes exactly three matched repeats.
         reweighted, coverage = (tuple(mean(values) for values in zip(*adjusted[model]))
                                 if eligible_seeds else (None, None))
-        results.append((model, atom_change, novelty, reweighted, coverage, len(eligible_seeds)))
-    return results
+        results.append((model, atom_change, novelty, reweighted, coverage))
+    return results, eligible_seeds
 
 
-def write_table(path, rows):
+def write_table(path, rows, seeds, reweighted_seeds):
     with path.open("w", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow([
             "configuration", "final_atom_change_percent", "final_novelty_percent",
-            "reweighted_final_novelty_percent", "shared_composition_coverage_percent", "reweighted_seeds",
+            "reweighted_final_novelty_percent", "shared_composition_coverage_percent",
+            "training_seeds", "reweighted_seeds",
         ])
-        for model, atom_change, novelty, reweighted, coverage, seed_count in rows:
+        for model, atom_change, novelty, reweighted, coverage in rows:
             percentages = (atom_change, novelty, reweighted, coverage)
-            writer.writerow([model, *("" if v is None else f"{100 * v:.3f}" for v in percentages), seed_count])
+            writer.writerow([
+                model, *("" if v is None else f"{100 * v:.3f}" for v in percentages),
+                " ".join(map(str, seeds)), " ".join(map(str, reweighted_seeds)),
+            ])
 
 
 def plot_curves(output_dir, epochs, curves):
@@ -221,27 +230,32 @@ def main():
                         help="Batch roots, run roots, or individual metrics/summary.json paths")
     parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
     parser.add_argument("--min-unique-per-composition", type=int, default=10)
+    parser.add_argument("--table-seeds", type=int, nargs="+", choices=SEEDS, default=[0],
+                        help="Training seeds for the table only (default: 0)")
+    parser.add_argument("--composition-backup", type=Path,
+                        help="Optional backup root with RUN/samples/FINAL_POOL/composition-metrics.json")
     parser.add_argument("--allow-incomplete-reweighting", action="store_true",
                         help="Report the available complete matched seeds for reweighting; leave blank if none")
     args = parser.parse_args()
     if args.min_unique_per_composition < 1:
         parser.error("--min-unique-per-composition must be at least 1")
+    seeds = sorted(set(args.table_seeds))
     try:
         curve_paths = index_inputs(args.curves, "curve.jsonl", CONFIGURATIONS)
         epochs, curves = load_curves(curve_paths)
-        pools, missing = load_final_pools(args.statistics, curve_paths)
+        pools, missing = load_final_pools(args.statistics, curve_paths, seeds, args.composition_backup)
         if missing:
             details = ", ".join(sorted({path.parents[2].name for path in missing}))
             message = f"{len(missing)} final composition files missing for {details}"
             if not args.allow_incomplete_reweighting:
                 raise ValueError(message)
             print(message, file=sys.stderr)
-        rows = final_table(pools, args.min_unique_per_composition)
+        rows, eligible_seeds = final_table(pools, args.min_unique_per_composition, seeds)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"{error}\n")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     plot_curves(args.output_dir, epochs, curves)
-    write_table(args.output_dir / "final_atom_change_and_novelty.csv", rows)
+    write_table(args.output_dir / "final_atom_change_and_novelty.csv", rows, seeds, eligible_seeds)
 
 
 if __name__ == "__main__":
