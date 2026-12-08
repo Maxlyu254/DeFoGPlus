@@ -26,9 +26,10 @@ input uses each run's final summary and the corresponding
 On Campus Cluster, the interpreter used for these figures is
 `/scratch/xinyan14/motiflow-tools/qm9-results-plotting/bin/python`.
 
-The validity and novelty curves cover training through epoch 1,000. The
-early validity figure shows the available checkpoints from epochs 1 to 50.
-All three figures average seeds 0, 1, and 2 at each checkpoint, using matched
+The [validity](qm9_validity.png) and [novelty](qm9_novelty.png) curves cover
+epochs 0–1,000 on a linear scale. The [early validity](qm9_early_validity.png)
+figure shows the available checkpoints from epochs 1 to 50. All three
+figures average seeds 0, 1, and 2 at each checkpoint, using matched
 2,000-attempt pools since deduplication makes novelty sensitive to pool size.
 
 `final_metrics.csv` reports validity, uniqueness, novelty, and VUN at epoch

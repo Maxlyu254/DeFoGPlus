@@ -209,12 +209,12 @@ def plot_curves(output_dir, epochs, curves):
 
     early_epochs = [epoch for epoch in epochs if 1 <= epoch <= 50]
     specs = [
-        ("validity", "Validity across training", "Valid / attempts", "validity.png"),
-        ("validity", "Early validity", "Valid / attempts", "early_validity.png"),
-        ("novelty", "Novelty across training", "Novel / distinct valid", "novelty.png"),
+        ("validity", "Validity across training", "Valid / attempts", "qm9_validity"),
+        ("validity", "Early validity", "Valid / attempts", "qm9_early_validity"),
+        ("novelty", "Novelty across training", "Novel / distinct valid", "qm9_novelty"),
     ]
-    for metric, title, ylabel, filename in specs:
-        early = filename == "early_validity.png"
+    for metric, title, ylabel, name in specs:
+        early = name == "qm9_early_validity"
         selected = early_epochs if early else epochs
         fig, ax = plt.subplots(figsize=(9, 5.25), layout="constrained")
         for model in CONFIGURATIONS:
@@ -228,24 +228,21 @@ def plot_curves(output_dir, epochs, curves):
                     linestyle="-" if control else "--", marker="o" if control else "s",
                     markersize=4, markeredgecolor="white", markeredgewidth=0.45)
         fig.suptitle(title, fontsize=13, fontweight="semibold")
+        ax.set_xlabel("Training epoch")
         ax.set_ylabel(ylabel)
         ax.yaxis.set_major_formatter(PercentFormatter(100))
         if metric == "validity":
             ax.set_ylim(0, 100)
         if early:
-            ax.set_xlabel("Training epoch")
             ax.set_xticks(selected)
         else:
-            ax.set_xscale("symlog", linthresh=25)
-            ax.set_xlim(0, selected[-1] * 1.1)
-            ax.set_xticks([0, 10, 25, 50, 100, 200, 400, 1000],
-                          ["0", "10", "25", "50", "100", "200", "400", "1000"])
-            ax.set_xlabel("Training epoch (log scale after epoch 25)")
+            ax.set_xlim(0, FINAL_EPOCH)
+            ax.set_xticks(range(0, FINAL_EPOCH + 1, 200))
         ax.grid(axis="y", color="#DEE4EB", linewidth=0.8)
         ax.set_axisbelow(True)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False, fontsize=9)
-        fig.savefig(output_dir / filename, dpi=210)
+        ax.legend(loc="center right", ncol=1, framealpha=0.95, fontsize=9)
+        fig.savefig(output_dir / f"{name}.png", dpi=210)
         plt.close(fig)
 
 
