@@ -32,6 +32,14 @@ figure shows the available checkpoints from epochs 1 to 50. All three
 figures average seeds 0, 1, and 2 at each checkpoint, using matched
 2,000-attempt pools since deduplication makes novelty sensitive to pool size.
 
+`early_validity_differences.csv` reports the mean paired change in validity
+from B0 at each evaluated checkpoint from epoch 1 to 100, in percentage
+points. Each difference uses the same checkpoint and training seed.
+
+```bash
+python experiment_results/early_validity_differences.py --curves "${batches[@]}"
+```
+
 `final_metrics.csv` reports validity, uniqueness, novelty, and VUN at epoch
 1,000 for all six configurations. It averages the three fresh 10,000-attempt
 pools within each training seed, then averages the three seed means.
